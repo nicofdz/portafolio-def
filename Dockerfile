@@ -1,15 +1,23 @@
 FROM php:8.2-apache
 
-# Instalar dependencias necesarias para PostgreSQL y activar las extensiones PDO de PHP
-RUN apt-get update && apt-get install -y \
+# Instalar dependencias para PostgreSQL y optimización de imágenes (GD con WebP/JPEG/PNG)
+RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq-dev \
-    && docker-php-ext-install pdo pdo_pgsql
+    libpng-dev \
+    libjpeg62-turbo-dev \
+    libwebp-dev \
+    && docker-php-ext-configure gd --with-jpeg --with-webp \
+    && docker-php-ext-install -j$(nproc) pdo pdo_pgsql gd \
+    && rm -rf /var/lib/apt/lists/*
 
-# Habilitar el módulo rewrite de Apache por si acaso
-RUN a2enmod rewrite
+# Habilitar módulos de Apache necesarios
+RUN a2enmod rewrite headers
 
-# Copiar todo el contenido del proyecto a la carpeta raíz del servidor Apache
+# Copiar el proyecto al servidor Apache (respetando .dockerignore)
 COPY . /var/www/html/
 
-# Exponer el puerto 80 estándar
+# Asegurar permisos para el fallback de uploads locales
+RUN mkdir -p /var/www/html/uploads \
+    && chown -R www-data:www-data /var/www/html/uploads
+
 EXPOSE 80

@@ -3,68 +3,47 @@
 require_once __DIR__ . '/../auth.php';
 require_once __DIR__ . '/../../config/db.php';
 
-$success = $_GET['success'] ?? '';
-$error = $_GET['error'] ?? '';
+$success  = $_GET['success'] ?? '';
+$error    = $_GET['error'] ?? '';
+$projects = [];
 
 try {
-    $stmt = $pdo->query("SELECT * FROM projects ORDER BY display_order ASC, created_at DESC");
+    $stmt     = $pdo->query("SELECT * FROM projects ORDER BY display_order ASC, created_at DESC");
     $projects = $stmt->fetchAll();
 } catch (PDOException $e) {
-    $error = "Error al cargar los proyectos: " . $e->getMessage();
+    error_log('Error al cargar proyectos en admin: ' . $e->getMessage());
+    $error = 'No se pudieron cargar los proyectos.';
 }
 
-// Helper para parsear Postgres array {} a comas para mostrar brevemente
-function getTagsString($postgresArray) {
-    if (empty($postgresArray)) return '';
-    $elements = str_getcsv(trim($postgresArray, '{}'));
-    return implode(', ', array_map(function($el) { return trim($el, '" '); }, $elements));
-}
+$pageTitle   = 'Gestionar Proyectos - Panel Admin';
+$activeNav   = 'projects';
+$adminPrefix = '../';
+require __DIR__ . '/../partials/header.php';
 ?>
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Gestionar Proyectos - Panel Admin</title>
-    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Outfit:wght@700;800;900&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="../../css/style.css">
-    <link rel="stylesheet" href="../css/admin.css">
-</head>
-<body>
-
-    <header class="admin-navbar">
-        <div class="container admin-nav-wrapper">
-            <a href="../index.php" class="logo">
-                NF<span>.admin</span>
-            </a>
-            <nav>
-                <ul class="admin-menu">
-                    <li><a href="../index.php">Inicio</a></li>
-                    <li><a href="../settings.php">Ajustes</a></li>
-                    <li><a href="index.php" class="active">Proyectos</a></li>
-                    <li><a href="../certifications/index.php">Certificaciones</a></li>
-                </ul>
-            </nav>
-            <a href="../logout.php" class="btn-logout">Cerrar Sesión</a>
-        </div>
-    </header>
 
     <main class="container">
-        
+
         <div class="admin-section-header">
-            <h2>Gestionar Proyectos Destacados</h2>
-            <a href="form.php" class="btn-brutal-primary" style="font-size: 0.9rem; padding: 0.6rem 1.2rem;">+ Agregar Proyecto</a>
+            <div>
+                <h2>Proyectos Destacados</h2>
+                <p class="admin-section-sub">Crea, edita, ordena o controla qué proyectos aparecen públicamente.</p>
+            </div>
+            <a href="form.php" class="btn-primary">
+                <i class="ph-bold ph-plus"></i> Agregar Proyecto
+            </a>
         </div>
 
         <?php if (!empty($success)): ?>
-            <div class="alert-box success">
-                <strong>ÉXITO:</strong> <?= htmlspecialchars($success) ?>
+            <div class="alert-box success" role="status">
+                <i class="ph-bold ph-check-circle"></i>
+                <span><?= htmlspecialchars($success) ?></span>
             </div>
         <?php endif; ?>
 
         <?php if (!empty($error)): ?>
-            <div class="alert-box error">
-                <strong>ERROR:</strong> <?= htmlspecialchars($error) ?>
+            <div class="alert-box error" role="alert">
+                <i class="ph-bold ph-warning-circle"></i>
+                <span><?= htmlspecialchars($error) ?></span>
             </div>
         <?php endif; ?>
 
@@ -73,50 +52,68 @@ function getTagsString($postgresArray) {
                 <thead>
                     <tr>
                         <th>Título</th>
-                        <th>Tecnologías (Tags)</th>
-                        <th>URLs de Enlace</th>
-                        <th style="width: 80px; text-align: center;">Orden</th>
+                        <th>Tecnologías</th>
+                        <th>Enlaces</th>
+                        <th style="width: 90px; text-align: center;">Orden</th>
                         <th style="width: 100px; text-align: center;">Visible</th>
-                        <th style="width: 180px; text-align: center;">Acciones</th>
+                        <th style="width: 190px; text-align: center;">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
                     <?php if (empty($projects)): ?>
                         <tr>
-                            <td colspan="6" style="text-align: center; color: var(--text-muted);">No hay proyectos registrados en este momento.</td>
+                            <td colspan="6" style="text-align: center; color: var(--text-muted); padding: 2.5rem;">No hay proyectos registrados en este momento.</td>
                         </tr>
                     <?php else: ?>
                         <?php foreach ($projects as $project): ?>
+                            <?php
+                            $tags      = parsePgArray($project['tags'] ?? '');
+                            $githubUrl = sanitizeExternalUrl($project['github_url'] ?? '');
+                            $liveUrl   = sanitizeExternalUrl($project['live_url'] ?? '');
+                            ?>
                             <tr>
-                                <td style="font-weight: bold; color: white;"><?= htmlspecialchars($project['title']) ?></td>
+                                <td class="table-title-cell"><?= htmlspecialchars($project['title']) ?></td>
                                 <td>
-                                    <?php 
-                                    $tags = !empty($project['tags']) ? str_getcsv(trim($project['tags'], '{}')) : [];
-                                    foreach ($tags as $tag): 
-                                    ?>
-                                        <span class="tag-pill">#<?= htmlspecialchars(trim($tag, '" ')) ?></span>
+                                    <?php foreach ($tags as $cleanTag): ?>
+                                        <span class="tag-pill">#<?= htmlspecialchars($cleanTag) ?></span>
                                     <?php endforeach; ?>
                                 </td>
                                 <td>
-                                    <?php if (!empty($project['github_url'])): ?>
-                                        <a href="<?= htmlspecialchars($project['github_url']) ?>" target="_blank" style="color: var(--accent-blue);">GitHub</a>
-                                    <?php endif; ?>
-                                    <?php if (!empty($project['github_url']) && !empty($project['live_url'])): ?> | <?php endif; ?>
-                                    <?php if (!empty($project['live_url'])): ?>
-                                        <a href="<?= htmlspecialchars($project['live_url']) ?>" target="_blank" style="color: #55a826;">Demo</a>
-                                    <?php endif; ?>
+                                    <div style="display: flex; gap: 0.75rem; flex-wrap: wrap;">
+                                        <?php if ($githubUrl !== ''): ?>
+                                            <a href="<?= htmlspecialchars($githubUrl) ?>" target="_blank" rel="noopener noreferrer" class="cert-link">
+                                                <i class="ph-bold ph-github-logo"></i> GitHub
+                                            </a>
+                                        <?php endif; ?>
+                                        <?php if ($liveUrl !== ''): ?>
+                                            <a href="<?= htmlspecialchars($liveUrl) ?>" target="_blank" rel="noopener noreferrer" class="cert-link" style="color: var(--status-success);">
+                                                <i class="ph-bold ph-globe"></i> Demo
+                                            </a>
+                                        <?php endif; ?>
+                                    </div>
                                 </td>
-                                <td style="text-align: center; font-weight: bold; color: var(--accent-orange);"><?= (int)$project['display_order'] ?></td>
-                                <td style="text-align: center; vertical-align: middle;">
+                                <td style="text-align: center;">
+                                    <span class="order-badge"><?= (int)$project['display_order'] ?></span>
+                                </td>
+                                <td style="text-align: center;">
                                     <form method="POST" action="toggle_visibility.php" style="display:inline;">
+                                        <?= csrfField() ?>
                                         <input type="hidden" name="id" value="<?= htmlspecialchars($project['id']) ?>">
-                                        <input type="checkbox" name="is_visible" value="1" <?= (!isset($project['is_visible']) || $project['is_visible']) ? 'checked' : '' ?> onchange="this.form.submit()" style="width: 18px; height: 18px; cursor: pointer; vertical-align: middle;">
+                                        <input type="checkbox" name="is_visible" value="1" <?= (!isset($project['is_visible']) || $project['is_visible']) ? 'checked' : '' ?> onchange="this.form.submit()" aria-label="Mostrar proyecto <?= htmlspecialchars($project['title']) ?>" style="width: 18px; height: 18px; accent-color: var(--brand-primary-strong); cursor: pointer;">
                                     </form>
                                 </td>
                                 <td>
-                                    <div class="actions-cell" style="justify-content: center;">
-                                        <a href="form.php?id=<?= urlencode($project['id']) ?>" class="btn-admin-action edit">Editar</a>
-                                        <a href="delete.php?id=<?= urlencode($project['id']) ?>" class="btn-admin-action delete" onclick="return confirm('¿Estás seguro de que deseas eliminar este proyecto?');">Eliminar</a>
+                                    <div class="actions-cell">
+                                        <a href="form.php?id=<?= urlencode($project['id']) ?>" class="btn-admin-action edit">
+                                            <i class="ph-bold ph-pencil-simple"></i> Editar
+                                        </a>
+                                        <form method="POST" action="delete.php" style="display:inline; margin:0;" onsubmit="return confirm('¿Estás seguro de que deseas eliminar este proyecto?');">
+                                            <?= csrfField() ?>
+                                            <input type="hidden" name="id" value="<?= htmlspecialchars($project['id']) ?>">
+                                            <button type="submit" class="btn-admin-action delete" style="cursor:pointer; font-family:inherit;">
+                                                <i class="ph-bold ph-trash"></i> Eliminar
+                                            </button>
+                                        </form>
                                     </div>
                                 </td>
                             </tr>
@@ -128,5 +125,4 @@ function getTagsString($postgresArray) {
 
     </main>
 
-</body>
-</html>
+<?php require __DIR__ . '/../partials/footer.php'; ?>

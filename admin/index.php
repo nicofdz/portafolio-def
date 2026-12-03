@@ -4,124 +4,117 @@ require_once __DIR__ . '/auth.php';
 require_once __DIR__ . '/../config/db.php';
 
 $success = $_GET['success'] ?? '';
-$error = $_GET['error'] ?? '';
+$error   = $_GET['error'] ?? '';
+
+$projectCount = 0;
+$certCount    = 0;
+$settings     = ['view_count' => 0];
+$activeCount  = 0;
 
 try {
-    $projectCount = $pdo->query("SELECT COUNT(*) FROM projects")->fetchColumn();
-    $certCount = $pdo->query("SELECT COUNT(*) FROM certifications")->fetchColumn();
-    $settings = $pdo->query("SELECT hero_title, view_count FROM portfolio_settings LIMIT 1")->fetch();
-    
-    // Limpiar sesiones inactivas y contar usuarios en línea
-    $pdo->exec("DELETE FROM active_sessions WHERE last_activity < NOW() - INTERVAL '1 minute'");
-    $activeCount = $pdo->query("SELECT COUNT(*) FROM active_sessions")->fetchColumn();
-} catch (PDOException $e) {
-    die("Error de conexión a la base de datos: " . $e->getMessage());
-}
-?>
-<!DOCTYPE html>
-<html lang="es">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Panel de Administración - Nicolás Fernández</title>
-    <link href="https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600&family=Outfit:wght@700;800;900&display=swap" rel="stylesheet">
-    <script src="https://unpkg.com/@phosphor-icons/web"></script>
-    <link rel="stylesheet" href="../css/style.css">
-    <link rel="stylesheet" href="css/admin.css">
-</head>
-<body>
+    $projectCount = (int)$pdo->query("SELECT COUNT(*) FROM projects")->fetchColumn();
+    $certCount    = (int)$pdo->query("SELECT COUNT(*) FROM certifications")->fetchColumn();
+    $settings     = $pdo->query("SELECT hero_title, view_count FROM portfolio_settings LIMIT 1")->fetch() ?: ['view_count' => 0];
 
-    <header class="admin-navbar">
-        <div class="container admin-nav-wrapper">
-            <a href="index.php" class="logo">
-                NF<span>.admin</span>
-            </a>
-            <nav>
-                <ul class="admin-menu">
-                    <li><a href="index.php" class="active">Inicio</a></li>
-                    <li><a href="settings.php">Ajustes</a></li>
-                    <li><a href="projects/index.php">Proyectos</a></li>
-                    <li><a href="certifications/index.php">Certificaciones</a></li>
-                </ul>
-            </nav>
-            <a href="logout.php" class="btn-logout">Cerrar Sesión</a>
-        </div>
-    </header>
+    // Limpiar sesiones inactivas y contar usuarios en línea
+    $pdo->exec("DELETE FROM active_sessions WHERE last_activity < NOW() - INTERVAL '2 minutes'");
+    $activeCount = (int)$pdo->query("SELECT COUNT(*) FROM active_sessions")->fetchColumn();
+} catch (PDOException $e) {
+    error_log('Error en dashboard admin: ' . $e->getMessage());
+    $error = 'No se pudieron cargar las estadísticas desde la base de datos.';
+}
+
+$pageTitle   = 'Panel de Administración - Nicolás Fernández';
+$activeNav   = 'dashboard';
+$adminPrefix = '';
+require __DIR__ . '/partials/header.php';
+?>
 
     <main class="container">
         <div class="admin-section-header">
-            <h2>Bienvenido, Administrador</h2>
-            <a href="../" target="_blank" class="btn-brutal-secondary" style="font-size: 0.85rem; padding: 0.5rem 1rem;">Ver Sitio Público</a>
+            <div>
+                <h2>Bienvenido de vuelta</h2>
+                <p class="admin-section-sub">Gestiona el contenido, proyectos, certificaciones y estadísticas de tu portafolio.</p>
+            </div>
+            <a href="../" target="_blank" rel="noopener noreferrer" class="btn-secondary">
+                <i class="ph-bold ph-arrow-square-out"></i> Ver Sitio Público
+            </a>
         </div>
 
         <?php if (!empty($success)): ?>
-            <div class="alert success" style="margin-bottom: 1.5rem; background: rgba(30, 136, 229, 0.08); border: 2px solid var(--accent-blue); color: var(--accent-blue); padding: 1rem; font-family: 'Fira Code', monospace; font-size: 0.9rem; font-weight: bold;"><?= htmlspecialchars($success) ?></div>
+            <div class="alert-box success" role="status">
+                <i class="ph-bold ph-check-circle"></i>
+                <span><?= htmlspecialchars($success) ?></span>
+            </div>
         <?php endif; ?>
         <?php if (!empty($error)): ?>
-            <div class="alert error" style="margin-bottom: 1.5rem; background: rgba(239, 68, 68, 0.08); border: 2px solid var(--accent-red); color: var(--accent-red); padding: 1rem; font-family: 'Fira Code', monospace; font-size: 0.9rem; font-weight: bold;"><?= htmlspecialchars($error) ?></div>
+            <div class="alert-box error" role="alert">
+                <i class="ph-bold ph-warning-circle"></i>
+                <span><?= htmlspecialchars($error) ?></span>
+            </div>
         <?php endif; ?>
 
         <div class="admin-dashboard-grid">
-            
-            <div class="brutal-card">
-                <div class="box-header">
-                    <span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span>
-                    <span class="box-title">settings_info.sh</span>
-                </div>
-                <div class="admin-card-body">
-                    <h3>Ajustes Generales</h3>
-                    <p>Modifica el título principal, tu biografía, redes sociales y archivo de currículum.</p>
-                    <a href="settings.php" class="btn-brutal-primary">Editar Ajustes</a>
-                </div>
-            </div>
 
-            <div class="brutal-card">
-                <div class="box-header">
-                    <span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span>
-                    <span class="box-title">projects_count.sh</span>
+            <article class="admin-card">
+                <div class="admin-card-top">
+                    <div class="pillar-icon sky" aria-hidden="true"><i class="ph-bold ph-user-circle"></i></div>
                 </div>
-                <div class="admin-card-body">
-                    <div class="dashboard-stat"><?= (int)$projectCount ?></div>
-                    <h3>Proyectos Destacados</h3>
-                    <p>Agrega, edita o elimina los proyectos que se muestran en el carrusel de tu portafolio.</p>
-                    <a href="projects/index.php" class="btn-brutal-primary">Gestionar Proyectos</a>
-                </div>
-            </div>
+                <h3>Ajustes Generales</h3>
+                <p>Actualiza tu título principal, biografía, foto de perfil, habilidades, redes sociales y archivo CV.</p>
+                <a href="settings.php" class="btn-primary w-100">Editar Ajustes</a>
+            </article>
 
-            <div class="brutal-card">
-                <div class="box-header">
-                    <span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span>
-                    <span class="box-title">certifications_count.sh</span>
+            <article class="admin-card">
+                <div class="admin-card-top">
+                    <div class="pillar-icon indigo" aria-hidden="true"><i class="ph-bold ph-folder-notch-open"></i></div>
+                    <div class="dashboard-stat"><?= $projectCount ?></div>
                 </div>
-                <div class="admin-card-body">
-                    <div class="dashboard-stat"><?= (int)$certCount ?></div>
-                    <h3>Certificaciones</h3>
-                    <p>Administra las certificaciones obtenidas y su orden de prioridad en la tabla.</p>
-                    <a href="certifications/index.php" class="btn-brutal-primary">Gestionar Certificados</a>
-                </div>
-            </div>
+                <h3>Proyectos Destacados</h3>
+                <p>Agrega nuevos proyectos, sube galerías de imágenes, ordena o controla su visibilidad pública.</p>
+                <a href="projects/index.php" class="btn-primary w-100">Gestionar Proyectos</a>
+            </article>
 
-            <div class="brutal-card">
-                <div class="box-header">
-                    <span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span>
-                    <span class="box-title">traffic_monitor.sh</span>
+            <article class="admin-card">
+                <div class="admin-card-top">
+                    <div class="pillar-icon amber" aria-hidden="true"><i class="ph-bold ph-certificate"></i></div>
+                    <div class="dashboard-stat"><?= $certCount ?></div>
                 </div>
-                <div class="admin-card-body">
-                    <div class="dashboard-stat" style="font-size: 1.8rem; display: flex; justify-content: space-around; font-family: 'Fira Code', monospace; margin-bottom: 1rem;">
-                        <span style="color: white; font-weight: 900; font-size: 2.2rem;"><?= number_format($settings['view_count'] ?? 0) ?><span style="display:block; font-size: 0.8rem; color: var(--text-muted); font-weight: normal; margin-top: 0.2rem;">Visitas</span></span>
-                        <span style="color: #25D366; font-weight: 900; font-size: 2.2rem;"><?= (int)$activeCount ?><span style="display:block; font-size: 0.8rem; color: var(--text-muted); font-weight: normal; margin-top: 0.2rem;">En Línea</span></span>
+                <h3>Certificaciones</h3>
+                <p>Administra tus títulos, diplomas, documentos adjuntos y su orden de aparición en el portafolio.</p>
+                <a href="certifications/index.php" class="btn-primary w-100">Gestionar Certificados</a>
+            </article>
+
+            <article class="admin-card">
+                <div class="admin-card-top">
+                    <div class="pillar-icon sky" aria-hidden="true"><i class="ph-bold ph-chart-line-up"></i></div>
+                </div>
+                <div class="traffic-split">
+                    <div class="traffic-metric">
+                        <strong><?= number_format((int)($settings['view_count'] ?? 0)) ?></strong>
+                        <span>Visitas totales</span>
                     </div>
-                    <h3>Monitor de Tráfico</h3>
-                    <p>Monitorea las visitas totales acumuladas y los navegadores conectados actualmente en tiempo real.</p>
-                    <div style="display: flex; gap: 0.5rem; margin-top: 1rem;">
-                        <button onclick="window.location.reload();" class="btn-brutal-secondary" style="flex: 1; padding: 0.6rem; font-size: 0.85rem; display: flex; align-items: center; justify-content: center; gap: 0.3rem; cursor: pointer;"><i class="ph-bold ph-arrows-clockwise"></i> Actualizar</button>
-                        <a href="reset_views.php" class="btn-brutal-secondary" onclick="return confirm('¿Estás seguro de que deseas reiniciar el conteo de visitas a 0? Esta acción no se puede deshacer.');" style="flex: 1; padding: 0.6rem; font-size: 0.85rem; text-decoration: none; color: var(--accent-red); border-color: rgba(239, 68, 68, 0.4); display: flex; align-items: center; justify-content: center; gap: 0.3rem; text-align: center; cursor: pointer;"><i class="ph-bold ph-trash"></i> Reiniciar</a>
+                    <div class="traffic-metric online">
+                        <strong><?= $activeCount ?></strong>
+                        <span>En línea ahora</span>
                     </div>
                 </div>
-            </div>
+                <h3>Monitor de Tráfico</h3>
+                <p>Consulta visitas acumuladas y visitantes conectados en tiempo real.</p>
+                <div class="admin-card-actions">
+                    <button type="button" onclick="window.location.reload();" class="btn-secondary" style="padding: 0.65rem 1rem; font-size: 0.86rem;">
+                        <i class="ph-bold ph-arrows-clockwise"></i> Actualizar
+                    </button>
+                    <form method="POST" action="reset_views.php" style="display:flex; margin:0;" onsubmit="return confirm('¿Estás seguro de que deseas reiniciar el conteo de visitas a 0? Esta acción no se puede deshacer.');">
+                        <?= csrfField() ?>
+                        <button type="submit" class="btn-danger-outline w-100" style="cursor:pointer; font-family:inherit;">
+                            <i class="ph-bold ph-trash"></i> Reiniciar
+                        </button>
+                    </form>
+                </div>
+            </article>
 
         </div>
     </main>
 
-</body>
-</html>
+<?php require __DIR__ . '/partials/footer.php'; ?>

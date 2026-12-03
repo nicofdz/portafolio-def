@@ -1,11 +1,28 @@
 <?php
 // admin/logout.php
-if (session_status() === PHP_SESSION_NONE) {
-    session_start();
+require_once __DIR__ . '/../config/helpers.php';
+initSecureSession();
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST' || !verifyCsrfToken($_POST['csrf_token'] ?? null)) {
+    header('Location: ' . getAdminBasePath() . 'index.php');
+    exit;
 }
-$_SESSION = array();
+
+$_SESSION = [];
+
+if (ini_get('session.use_cookies')) {
+    $params = session_get_cookie_params();
+    setcookie(
+        session_name(),
+        '',
+        time() - 42000,
+        $params['path'],
+        $params['domain'],
+        $params['secure'],
+        $params['httponly']
+    );
+}
+
 session_destroy();
-$adminPath = substr($_SERVER['SCRIPT_NAME'], 0, strpos($_SERVER['SCRIPT_NAME'], '/admin/') + 7);
-header('Location: ' . $adminPath . 'login.php');
+header('Location: ' . getAdminBasePath() . 'login.php');
 exit;
-?>

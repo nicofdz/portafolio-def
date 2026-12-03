@@ -1,14 +1,22 @@
-# Proteger archivo de variables de entorno .env
-<Files .env>
-    Order Allow,Deny
-    Deny from all
-</Files>
+# Desactivar el listado de directorios (Directory Browsing)
+Options -Indexes
 
-# Proteger acceso directo a archivos php de configuración sensible
-<FilesMatch "^\.env|db\.php|tracker\.php$">
-    Order Allow,Deny
-    Deny from all
+# Proteger archivos sensibles y dotfiles (Apache 2.4+)
+<FilesMatch "(^\.|^Dockerfile$|^db\.php$|^helpers\.php$|^tracker\.php$|^auth\.php$|^upload_helper\.php$)">
+    Require all denied
 </FilesMatch>
 
-# Desactivar el listado de archivos en las carpetas (Directory Browsing)
-Options -Indexes
+# Bloquear acceso directo a directorios internos (.git, config, admin/partials)
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule (^|/)\.git(/|$) - [F,L]
+    RewriteRule ^config/ - [F,L]
+    RewriteRule ^admin/partials/ - [F,L]
+</IfModule>
+
+# Cabeceras básicas de seguridad HTTP
+<IfModule mod_headers.c>
+    Header always set X-Content-Type-Options "nosniff"
+    Header always set X-Frame-Options "SAMEORIGIN"
+    Header always set Referrer-Policy "strict-origin-when-cross-origin"
+</IfModule>
