@@ -253,13 +253,13 @@ require __DIR__ . '/../partials/header.php';
 
     </main>
 
-    <!-- Admin Image Lightbox -->
+    <!-- Admin Image Lightbox (la etiqueta <img> se crea dinámicamente al abrir) -->
     <div id="admin-image-lightbox" class="modal-overlay" role="dialog" aria-modal="true" aria-label="Vista ampliada" style="flex-direction: column; gap: 1.25rem;">
         <div style="position: relative; max-width: 88vw; max-height: 75vh; border-radius: var(--radius-md); border: 1px solid var(--border-strong); background: var(--bg-surface); padding: 0.5rem; box-shadow: var(--shadow-lg); display: flex; align-items: center; justify-content: center;">
             <button type="button" id="close-admin-lightbox" class="close-btn" aria-label="Cerrar" style="position: absolute; top: -16px; right: -16px;">
                 <i class="ph-bold ph-x"></i>
             </button>
-            <img id="admin-lightbox-img" src="" alt="Vista ampliada" style="max-width: 100%; max-height: 70vh; border-radius: 10px; object-fit: contain;">
+            <div id="admin-lightbox-stage" style="display: flex; align-items: center; justify-content: center;"></div>
         </div>
         <div>
             <button id="admin-lightbox-action-btn" type="button" class="btn-primary"></button>
@@ -269,18 +269,25 @@ require __DIR__ . '/../partials/header.php';
     <script>
         let activeLightboxCb = null;
         const adminLightbox = document.getElementById('admin-image-lightbox');
-        const adminLightboxImg = document.getElementById('admin-lightbox-img');
+        const adminLightboxStage = document.getElementById('admin-lightbox-stage');
         const adminLightboxActionBtn = document.getElementById('admin-lightbox-action-btn');
         const closeAdminLightboxBtn = document.getElementById('close-admin-lightbox');
 
         function openAdminLightbox(imgElement) {
             const card = imgElement.closest('.image-card-box');
-            if (!card) return;
+            if (!card || !imgElement.src) return;
             const cb = card.querySelector('.image-keep-cb');
             if (!cb) return;
 
             activeLightboxCb = cb;
-            adminLightboxImg.src = imgElement.src;
+            const img = document.createElement('img');
+            img.id = 'admin-lightbox-img';
+            img.src = imgElement.src;
+            img.alt = 'Vista ampliada';
+            img.style.cssText = 'max-width: 100%; max-height: 70vh; border-radius: 10px; object-fit: contain;';
+            adminLightboxStage.innerHTML = '';
+            adminLightboxStage.appendChild(img);
+
             updateLightboxButtonState();
             adminLightbox.classList.add('active');
         }
@@ -305,6 +312,7 @@ require __DIR__ . '/../partials/header.php';
 
         function closeAdminLightbox() {
             adminLightbox.classList.remove('active');
+            adminLightboxStage.innerHTML = '';
             activeLightboxCb = null;
         }
 

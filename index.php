@@ -6,6 +6,7 @@ require_once __DIR__ . '/config/tracker.php';
 $settings       = [];
 $projects       = [];
 $certifications = [];
+$experiences    = [];
 
 try {
     $stmtSettings = $pdo->query("SELECT * FROM portfolio_settings LIMIT 1");
@@ -16,10 +17,47 @@ try {
 
     $stmtCert       = $pdo->query("SELECT * FROM certifications ORDER BY display_order ASC, created_at DESC");
     $certifications = $stmtCert->fetchAll();
+
+    // Soporte opcional para tabla `experiences` en PostgreSQL si existe
+    $hasExpTable = (bool)$pdo->query("SELECT 1 FROM information_schema.tables WHERE table_schema = 'public' AND table_name = 'experiences' LIMIT 1")->fetchColumn();
+    if ($hasExpTable) {
+        $stmtExp     = $pdo->query("SELECT * FROM experiences WHERE is_visible = TRUE ORDER BY display_order ASC, id DESC");
+        $experiences = $stmtExp->fetchAll();
+    }
 } catch (PDOException $e) {
     error_log('Error al cargar el portafolio público: ' . $e->getMessage());
     http_response_code(503);
     die('El portafolio no está disponible temporalmente. Intenta recargar en unos segundos.');
+}
+
+// Respaldo estructurado basado en la experiencia actual si no hay tabla/registros en BD
+if (empty($experiences)) {
+    $experiences = [
+        [
+            'role'         => 'Desarrollador Web / Informático',
+            'organization' => 'Ilustre Municipalidad de Osorno',
+            'period'       => '2026 — Actualidad',
+            'is_current'   => true,
+            'summary'      => 'Desarrollo y mantención de aplicaciones y sistemas web internos con Scriptcase, PHP y MySQL, optimizando procesos administrativos y dando soporte operativo continuo.',
+            'tags'         => ['PHP', 'Scriptcase', 'MySQL', 'Desarrollo Web'],
+        ],
+        [
+            'role'         => 'Desarrollador Full Stack',
+            'organization' => 'Proyectos Web & Despliegue Productivo',
+            'period'       => '2024 — 2026',
+            'is_current'   => false,
+            'summary'      => 'Diseño e implementación de sistemas web de principio a fin (ERP, plataformas comerciales y comunitarias), integrando Laravel, PHP y Supabase con React, Next.js y TypeScript, desplegados en Ubuntu Server y Vercel.',
+            'tags'         => ['Laravel', 'React', 'Next.js', 'TypeScript', 'Supabase', 'Ubuntu Server'],
+        ],
+        [
+            'role'         => 'Soporte TI & Infraestructura de Redes',
+            'organization' => 'Soporte Técnico y Formación CCNA',
+            'period'       => 'Experiencia Previa',
+            'is_current'   => false,
+            'summary'      => 'Diagnóstico práctico y resolución de incidencias de hardware y software, mantención preventiva de equipos y fundamentos sólidos de redes e infraestructura respaldados por Cisco CCNA.',
+            'tags'         => ['Soporte TI', 'Redes', 'CCNA', 'Linux'],
+        ],
+    ];
 }
 
 $frontendSkills = parsePgArray($settings['skills_frontend'] ?? '');
@@ -61,7 +99,7 @@ $metaDesc       = $heroTitle . ' — ' . $heroSubtitle;
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
     <script src="https://unpkg.com/@phosphor-icons/web@2.1.1"></script>
-    <link rel="stylesheet" href="css/style.css?v=3.1">
+    <link rel="stylesheet" href="css/style.css?v=3.3">
     <script>
         (function() {
             try {
@@ -76,8 +114,7 @@ $metaDesc       = $heroTitle . ' — ' . $heroSubtitle;
 <body class="portfolio-app">
     <a href="#contenido-principal" class="skip-link">Saltar al contenido</a>
 
-    <!-- Easter Egg: Spiderman (carga bajo demanda al hacer clic en el logo) -->
-    <img data-src="spiderman%201.gif" id="hanging-spidey" alt="Spiderman Colgando" class="hanging-spidey">
+    <!-- Easter Egg overlay (el <img> del GIF se crea dinámicamente al hacer clic en el logo) -->
     <div id="spider-sense-overlay" aria-hidden="true"></div>
 
     <!-- Top Reading Progress Bar -->
@@ -163,6 +200,15 @@ $metaDesc       = $heroTitle . ' — ' . $heroSubtitle;
                                 Sobre mí
                             </span>
                             <span class="sidebar-badge">02</span>
+                        </a>
+                    </li>
+                    <li>
+                        <a href="#experiencia" class="sidebar-nav-btn sidebar-scroll-link" data-section="experiencia">
+                            <span class="sidebar-nav-btn-left">
+                                <i class="ph-bold ph-briefcase" aria-hidden="true"></i>
+                                Experiencia
+                            </span>
+                            <span class="sidebar-badge">03</span>
                         </a>
                     </li>
                     <li>
@@ -407,11 +453,61 @@ $metaDesc       = $heroTitle . ' — ' . $heroSubtitle;
                     </div>
                 </section>
 
-                <!-- SECTION 03: HABILIDADES -->
+                <!-- SECTION 03: EXPERIENCIA LABORAL -->
+                <section id="experiencia" class="portfolio-panel section-block" data-section-name="Experiencia">
+                    <div class="section-header reveal-up">
+                        <div>
+                            <span class="section-eyebrow">03 / Trayectoria</span>
+                            <h3 class="block-heading">Experiencia Laboral</h3>
+                            <p class="section-subtitle">Recorrido profesional en desarrollo web, sistemas productivos y soporte TI.</p>
+                        </div>
+                    </div>
+
+                    <div class="experience-timeline">
+                        <?php foreach ($experiences as $eIdx => $exp): ?>
+                            <?php
+                            $expTags      = parsePgArray($exp['tags'] ?? []);
+                            $isCurrentExp = !empty($exp['is_current']);
+                            ?>
+                            <article class="timeline-item <?= $isCurrentExp ? 'is-current' : '' ?> reveal-up" style="--reveal-delay: <?= $eIdx * 70 ?>ms;">
+                                <span class="timeline-node" aria-hidden="true"></span>
+                                <div class="timeline-card">
+                                    <div class="timeline-card-header">
+                                        <div>
+                                            <h4 class="timeline-role"><?= htmlspecialchars((string)($exp['role'] ?? '')) ?></h4>
+                                            <div class="timeline-org">
+                                                <i class="ph-bold ph-buildings" aria-hidden="true"></i>
+                                                <span><?= htmlspecialchars((string)($exp['organization'] ?? '')) ?></span>
+                                            </div>
+                                        </div>
+                                        <div class="timeline-meta">
+                                            <?php if ($isCurrentExp): ?>
+                                                <span class="timeline-badge-current">Actual</span>
+                                            <?php endif; ?>
+                                            <span class="timeline-period"><?= htmlspecialchars((string)($exp['period'] ?? '')) ?></span>
+                                        </div>
+                                    </div>
+                                    <?php if (!empty($exp['summary'])): ?>
+                                        <p class="timeline-summary"><?= htmlspecialchars((string)$exp['summary']) ?></p>
+                                    <?php endif; ?>
+                                    <?php if (!empty($expTags)): ?>
+                                        <div class="timeline-tags">
+                                            <?php foreach ($expTags as $eTag): ?>
+                                                <span class="tech-badge">#<?= htmlspecialchars($eTag) ?></span>
+                                            <?php endforeach; ?>
+                                        </div>
+                                    <?php endif; ?>
+                                </div>
+                            </article>
+                        <?php endforeach; ?>
+                    </div>
+                </section>
+
+                <!-- SECTION 04: HABILIDADES -->
                 <section id="skills" class="portfolio-panel section-block" data-section-name="Habilidades">
                     <div class="section-header reveal-up">
                         <div>
-                            <span class="section-eyebrow">03 / Stack Técnico</span>
+                            <span class="section-eyebrow">04 / Stack Técnico</span>
                             <h3 class="block-heading">Habilidades &amp; Tecnologías</h3>
                             <p class="section-subtitle">Herramientas y lenguajes con los que construyo soluciones digitales y doy soporte tecnológico.</p>
                         </div>
@@ -465,11 +561,11 @@ $metaDesc       = $heroTitle . ' — ' . $heroSubtitle;
                     </div>
                 </section>
 
-                <!-- SECTION 04: PROYECTOS -->
+                <!-- SECTION 05: PROYECTOS -->
                 <section id="proyectos" class="portfolio-panel section-block" data-section-name="Proyectos">
                     <div class="section-header reveal-up">
                         <div>
-                            <span class="section-eyebrow">04 / Portafolio</span>
+                            <span class="section-eyebrow">05 / Portafolio</span>
                             <h3 class="block-heading">Proyectos Destacados y Experiencia</h3>
                             <p class="section-subtitle">Explora algunos de los sistemas y aplicaciones que he desarrollado. Haz clic en cualquier tarjeta para ver capturas y detalles.</p>
                         </div>
@@ -486,7 +582,19 @@ $metaDesc       = $heroTitle . ' — ' . $heroSubtitle;
                         <?php endif; ?>
                     </div>
 
-                    <div class="<?= count($projects) > 3 ? 'projects-carousel' : 'projects-grid' ?>" id="projects-container">
+                    <?php
+                    $projectsCount = count($projects);
+                    if ($projectsCount > 3) {
+                        $projectsContainerClass = 'projects-carousel';
+                    } elseif ($projectsCount === 2) {
+                        $projectsContainerClass = 'projects-grid projects-grid--two';
+                    } elseif ($projectsCount === 1) {
+                        $projectsContainerClass = 'projects-grid projects-grid--one';
+                    } else {
+                        $projectsContainerClass = 'projects-grid';
+                    }
+                    ?>
+                    <div class="<?= $projectsContainerClass ?>" id="projects-container">
                         <?php
                         $customSummaries = [
                             'ArteCom'           => 'Comunidad digital para publicar y vender arte.',
@@ -517,9 +625,7 @@ $metaDesc       = $heroTitle . ' — ' . $heroSubtitle;
                                          data-tags="<?= htmlspecialchars(json_encode($tags), ENT_QUOTES) ?>"
                                          data-github="<?= htmlspecialchars($projGithub, ENT_QUOTES) ?>"
                                          data-live="<?= htmlspecialchars($projLive, ENT_QUOTES) ?>">
-                                        <?php foreach ($fullImages as $idx => $imgUrl): ?>
-                                            <img src="<?= htmlspecialchars($imgUrl) ?>" alt="Captura de <?= htmlspecialchars($projectTitle) ?>" class="slide <?= $idx === 0 ? 'active' : '' ?>" loading="lazy">
-                                        <?php endforeach; ?>
+                                        <img src="<?= htmlspecialchars($fullImageUrl) ?>" alt="Captura de <?= htmlspecialchars($projectTitle) ?>" class="slide active" loading="lazy">
                                         <?php if (count($fullImages) > 1): ?>
                                             <span class="photo-count-badge">
                                                 <i class="ph-bold ph-images" aria-hidden="true"></i>
@@ -598,11 +704,11 @@ $metaDesc       = $heroTitle . ' — ' . $heroSubtitle;
                     </div>
                 </section>
 
-                <!-- SECTION 05: CREDENCIALES -->
+                <!-- SECTION 06: CREDENCIALES -->
                 <section id="credenciales" class="portfolio-panel section-block" data-section-name="Credenciales">
                     <div class="section-header reveal-up">
                         <div>
-                            <span class="section-eyebrow">05 / Formación</span>
+                            <span class="section-eyebrow">06 / Formación</span>
                             <h3 class="block-heading">Certificaciones &amp; Credenciales</h3>
                             <p class="section-subtitle">Cursos, diplomas y acreditaciones que respaldan mi formación profesional.</p>
                         </div>
@@ -701,7 +807,7 @@ $metaDesc       = $heroTitle . ' — ' . $heroSubtitle;
         </div>
     </div>
 
-    <!-- Lightbox Fullscreen Modal -->
+    <!-- Lightbox Fullscreen Modal (la etiqueta <img> se crea dinámicamente al abrir) -->
     <div id="lightbox-modal" class="modal-overlay lightbox-overlay" role="dialog" aria-modal="true" aria-label="Vista ampliada de imagen">
         <button type="button" id="close-lightbox" class="close-btn lightbox-close-btn" aria-label="Cerrar vista ampliada">
             <i class="ph-bold ph-x"></i> Cerrar
@@ -709,9 +815,7 @@ $metaDesc       = $heroTitle . ' — ' . $heroSubtitle;
         <button type="button" id="lightbox-prev" class="lightbox-btn prev" aria-label="Imagen anterior">
             <i class="ph-bold ph-caret-left"></i>
         </button>
-        <div class="lightbox-content">
-            <img id="lightbox-image" src="" alt="Vista ampliada del proyecto">
-        </div>
+        <div class="lightbox-content" id="lightbox-content"></div>
         <button type="button" id="lightbox-next" class="lightbox-btn next" aria-label="Imagen siguiente">
             <i class="ph-bold ph-caret-right"></i>
         </button>
@@ -783,6 +887,6 @@ $metaDesc       = $heroTitle . ' — ' . $heroSubtitle;
         </div>
     </div>
 
-    <script src="js/main.js?v=3.0" defer></script>
+    <script src="js/main.js?v=3.3" defer></script>
 </body>
 </html>

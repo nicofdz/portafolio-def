@@ -25,7 +25,7 @@
     });
 
     // =========================================================
-    // 2. Sidebar Drawer (Mobile/Tablet) & Smooth Scroll-Spy
+    // 2. Sidebar Drawer (Mobile/Tablet), Breakpoint Cleanup & Scroll-Spy
     // =========================================================
     const sidebar = document.getElementById('app-sidebar');
     const sidebarBackdrop = document.getElementById('sidebar-backdrop');
@@ -41,22 +41,61 @@
     const lightbox = document.getElementById('lightbox-modal');
     const contactModal = document.getElementById('contact-modal');
 
+    const desktopMq = window.matchMedia('(min-width: 1025px)');
+
     function syncBodyScrollLock() {
+        const isMobileDrawerOpen = !desktopMq.matches && sidebar && sidebar.classList.contains('open');
         const anyOpen = (modal && modal.classList.contains('active')) ||
                         (lightbox && lightbox.classList.contains('active')) ||
                         (contactModal && contactModal.classList.contains('active')) ||
-                        (sidebar && sidebar.classList.contains('open'));
+                        Boolean(isMobileDrawerOpen);
         document.body.classList.toggle('modal-open', Boolean(anyOpen));
     }
 
     function setSidebarOpen(open) {
         if (!sidebar || !sidebarBackdrop) return;
-        sidebar.classList.toggle('open', open);
-        sidebarBackdrop.classList.toggle('open', open);
-        sidebarBackdrop.setAttribute('aria-hidden', String(!open));
-        if (sidebarOpenBtn) sidebarOpenBtn.setAttribute('aria-expanded', String(open));
+        const shouldOpen = !desktopMq.matches && Boolean(open);
+        sidebar.classList.toggle('open', shouldOpen);
+        sidebarBackdrop.classList.toggle('open', shouldOpen);
+        sidebarBackdrop.setAttribute('aria-hidden', String(!shouldOpen));
+        if (sidebarOpenBtn) sidebarOpenBtn.setAttribute('aria-expanded', String(shouldOpen));
+        if (desktopMq.matches) {
+            sidebar.removeAttribute('aria-hidden');
+        } else {
+            sidebar.setAttribute('aria-hidden', String(!shouldOpen));
+        }
         syncBodyScrollLock();
     }
+
+    function syncDrawerWithBreakpoint() {
+        if (!sidebar || !sidebarBackdrop) return;
+        // Limpiar cualquier estilo inline residual al cruzar breakpoints (375px <-> 1280px)
+        sidebar.style.transform = '';
+        sidebar.style.visibility = '';
+        sidebar.style.pointerEvents = '';
+        sidebarBackdrop.style.opacity = '';
+
+        if (desktopMq.matches) {
+            sidebar.classList.remove('open');
+            sidebarBackdrop.classList.remove('open');
+            sidebarBackdrop.setAttribute('aria-hidden', 'true');
+            sidebar.removeAttribute('aria-hidden');
+            if (sidebarOpenBtn) sidebarOpenBtn.setAttribute('aria-expanded', 'false');
+        } else {
+            const isOpen = sidebar.classList.contains('open');
+            sidebar.setAttribute('aria-hidden', String(!isOpen));
+            sidebarBackdrop.setAttribute('aria-hidden', String(!isOpen));
+            if (sidebarOpenBtn) sidebarOpenBtn.setAttribute('aria-expanded', String(isOpen));
+        }
+        syncBodyScrollLock();
+    }
+
+    if (typeof desktopMq.addEventListener === 'function') {
+        desktopMq.addEventListener('change', syncDrawerWithBreakpoint);
+    } else if (typeof desktopMq.addListener === 'function') {
+        desktopMq.addListener(syncDrawerWithBreakpoint);
+    }
+    syncDrawerWithBreakpoint();
 
     if (sidebarOpenBtn) sidebarOpenBtn.addEventListener('click', () => setSidebarOpen(true));
     if (sidebarCloseBtn) sidebarCloseBtn.addEventListener('click', () => setSidebarOpen(false));
@@ -120,7 +159,10 @@
     }
 
     window.addEventListener('scroll', onScrollUpdate, { passive: true });
-    window.addEventListener('resize', onScrollUpdate, { passive: true });
+    window.addEventListener('resize', () => {
+        syncDrawerWithBreakpoint();
+        onScrollUpdate();
+    }, { passive: true });
     onScrollUpdate();
 
     if (backToTopBtn) {
@@ -130,60 +172,102 @@
     }
 
     // =========================================================
-    // 3. Restrained Scroll-Reveal Animations
+    // 3. Scroll-Reveal Animations with Progressive Enhancement & Fallback
     // =========================================================
-    const revealEls = document.querySelectorAll('.reveal, .reveal-up, .reveal-left, .reveal-right, .reveal-scale');
-    if ('IntersectionObserver' in window) {
+    const revealEls = Array.from(document.querySelectorAll('.reveal, .reveal-up, .reveal-left, .reveal-right, .reveal-scale'));
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+    function revealVisibleInViewport() {
+        const vh = window.innerHeight || document.documentElement.clientHeight || 800;
+        revealEls.forEach(el => {
+            if (el.classList.contains('visible')) return;
+            const rect = el.getBoundingClientRect();
+            if (rect.top <= vh * 0.98) {
+                el.classList.add('visible');
+            }
+        });
+    }
+
+    if (prefersReducedMotion || !('IntersectionObserver' in window)) {
+        revealEls.forEach(el => el.classList.add('visible'));
+    } else {
+        // Primero marcamos lo que ya está visible o arriba del viewport antes de ocultar nada
+        revealVisibleInViewport();
+        document.documentElement.classList.add('js-reveal-ready');
+
         const revealObserver = new IntersectionObserver((entries, obs) => {
             entries.forEach(entry => {
-                if (entry.isIntersecting) {
+                if (entry.isIntersecting || entry.boundingClientRect.top <= (window.innerHeight || 800)) {
                     entry.target.classList.add('visible');
                     obs.unobserve(entry.target);
                 }
             });
-        }, { threshold: 0.08, rootMargin: '0px 0px -30px 0px' });
+        }, { threshold: 0.01, rootMargin: '0px 0px -10px 0px' });
 
-        revealEls.forEach(el => revealObserver.observe(el));
-    } else {
-        revealEls.forEach(el => el.classList.add('visible'));
+        revealEls.forEach(el => {
+            if (!el.classList.contains('visible')) {
+                revealObserver.observe(el);
+            }
+        });
+
+        // Barrido de respaldo en scroll/resize (cubre cambios 375px <-> 1280px)
+        window.addEventListener('scroll', revealVisibleInViewport, { passive: true });
+        window.addEventListener('resize', revealVisibleInViewport, { passive: true });
+
+        // Failsafe: nunca dejar secciones ocultas si el observer no disparó tras cargar
+        setTimeout(() => {
+            revealVisibleInViewport();
+            document.documentElement.classList.remove('js-reveal-ready');
+            revealEls.forEach(el => el.classList.add('visible'));
+        }, 1600);
     }
 
     // =========================================================
-    // 4. Easter Egg: Spider-Sense (Lazy-loads 2.26 MB GIF on click)
+    // 4. Easter Egg: Spider-Sense (Crea el <img> dinámicamente al hacer clic)
     // =========================================================
     const spideyBtn = document.getElementById('spidey-btn');
+    let hangingSpideyEl = null;
+
     if (spideyBtn) {
         spideyBtn.addEventListener('click', function (e) {
             e.preventDefault();
             const overlay = document.getElementById('spider-sense-overlay');
-            const hangingSpidey = document.getElementById('hanging-spidey');
 
-            if (hangingSpidey && !hangingSpidey.getAttribute('src') && hangingSpidey.dataset.src) {
-                hangingSpidey.src = hangingSpidey.dataset.src;
+            if (!hangingSpideyEl) {
+                hangingSpideyEl = document.createElement('img');
+                hangingSpideyEl.id = 'hanging-spidey';
+                hangingSpideyEl.src = 'spiderman%201.gif';
+                hangingSpideyEl.alt = 'Spiderman Colgando';
+                hangingSpideyEl.className = 'hanging-spidey';
+                document.body.appendChild(hangingSpideyEl);
+                // Force layout so the drop animation plays cleanly on first mount
+                void hangingSpideyEl.offsetWidth;
             }
 
             if (overlay) overlay.classList.add('active');
             document.body.classList.add('shake-screen');
-            if (hangingSpidey) hangingSpidey.classList.add('drop');
+            hangingSpideyEl.classList.remove('drop');
+            void hangingSpideyEl.offsetWidth;
+            hangingSpideyEl.classList.add('drop');
 
             setTimeout(() => {
                 if (overlay) overlay.classList.remove('active');
                 document.body.classList.remove('shake-screen');
             }, 480);
             setTimeout(() => {
-                if (hangingSpidey) hangingSpidey.classList.remove('drop');
+                if (hangingSpideyEl) hangingSpideyEl.classList.remove('drop');
             }, 5500);
         });
     }
 
     // =========================================================
-    // 5. Project Details Modal & Lightbox
+    // 5. Project Details Modal & Dynamic Lightbox (Zero empty <img src="">)
     // =========================================================
     const btnClose = document.getElementById('close-modal');
     const modalCarousel = document.getElementById('modal-carousel');
     const modalLinksContainer = document.getElementById('modal-project-links');
 
-    const lightboxImg = document.getElementById('lightbox-image');
+    const lightboxContent = document.getElementById('lightbox-content');
     const btnCloseLightbox = document.getElementById('close-lightbox');
     const btnLightboxPrev = document.getElementById('lightbox-prev');
     const btnLightboxNext = document.getElementById('lightbox-next');
@@ -191,6 +275,7 @@
     let currentSlide = 0;
     let lightboxIndex = 0;
     let lightboxImages = [];
+    let lightboxTitle = 'Vista ampliada del proyecto';
 
     function isSafeHttpUrl(url) {
         try {
@@ -219,24 +304,39 @@
     }
 
     function showLightboxImage(index) {
-        if (lightboxImages.length === 0) return;
+        if (!lightboxContent || lightboxImages.length === 0) return;
         if (index >= lightboxImages.length) lightboxIndex = 0;
         else if (index < 0) lightboxIndex = lightboxImages.length - 1;
         else lightboxIndex = index;
 
-        lightboxImg.src = lightboxImages[lightboxIndex];
+        const targetUrl = lightboxImages[lightboxIndex];
+        if (!targetUrl || !isSafeHttpUrl(targetUrl)) return;
+
+        let img = lightboxContent.querySelector('#lightbox-image');
+        if (!img) {
+            img = document.createElement('img');
+            img.id = 'lightbox-image';
+            lightboxContent.innerHTML = '';
+            lightboxContent.appendChild(img);
+        }
+        img.src = targetUrl;
+        img.alt = lightboxTitle + ' — imagen ' + (lightboxIndex + 1);
         showSlide(lightboxIndex);
     }
 
-    function openLightbox(index, images) {
-        lightboxImages = images;
+    function openLightbox(index, images, title) {
+        const validImages = (images || []).filter(url => typeof url === 'string' && url.trim() !== '' && isSafeHttpUrl(url));
+        if (validImages.length === 0) return;
+
+        lightboxImages = validImages;
+        lightboxTitle = title || 'Vista ampliada del proyecto';
         showLightboxImage(index);
         lightbox.classList.add('active');
         syncBodyScrollLock();
 
-        const showArrows = images.length > 1 ? 'inline-flex' : 'none';
-        btnLightboxPrev.style.display = showArrows;
-        btnLightboxNext.style.display = showArrows;
+        const showArrows = validImages.length > 1 ? 'inline-flex' : 'none';
+        if (btnLightboxPrev) btnLightboxPrev.style.display = showArrows;
+        if (btnLightboxNext) btnLightboxNext.style.display = showArrows;
     }
 
     function openProjectModal(trigger) {
@@ -266,6 +366,7 @@
 
         let images = [];
         try { images = JSON.parse(imagesData) || []; } catch (e) { images = []; }
+        images = images.filter(url => typeof url === 'string' && url.trim() !== '' && isSafeHttpUrl(url));
 
         modalCarousel.innerHTML = '';
         if (images.length > 0) {
@@ -281,7 +382,7 @@
                 img.alt = title + ' — captura ' + (idx + 1);
                 img.className = 'carousel-image';
                 img.title = 'Haz clic para ampliar';
-                img.addEventListener('click', () => openLightbox(idx, images));
+                img.addEventListener('click', () => openLightbox(idx, images, title));
 
                 slide.appendChild(img);
                 modalCarousel.appendChild(slide);
@@ -362,8 +463,15 @@
         el.addEventListener('click', () => openProjectModal(el));
     });
 
-    const closeModal = () => { modal.classList.remove('active'); syncBodyScrollLock(); };
-    const closeLightbox = () => { lightbox.classList.remove('active'); syncBodyScrollLock(); };
+    const closeModal = () => {
+        modal.classList.remove('active');
+        syncBodyScrollLock();
+    };
+    const closeLightbox = () => {
+        lightbox.classList.remove('active');
+        if (lightboxContent) lightboxContent.innerHTML = '';
+        syncBodyScrollLock();
+    };
 
     if (btnClose) btnClose.addEventListener('click', closeModal);
     if (modal) modal.addEventListener('click', (e) => { if (e.target === modal) closeModal(); });
@@ -428,17 +536,42 @@
     }
 
     // =========================================================
-    // 8. Auto Card Slideshow
+    // 8. Auto Card Slideshow (lazy-mounts next slide from data-images)
     // =========================================================
     document.querySelectorAll('.card-slideshow').forEach(slideshow => {
-        const slides = slideshow.querySelectorAll('img.slide');
-        if (slides.length <= 1) return;
+        let images = [];
+        try { images = JSON.parse(slideshow.getAttribute('data-images') || '[]') || []; } catch (e) { images = []; }
+        images = images.filter(url => typeof url === 'string' && url.trim() !== '' && isSafeHttpUrl(url));
+        if (images.length <= 1) return;
+
+        const title = slideshow.getAttribute('data-title') || 'Proyecto';
         let currentIdx = 0;
+
         setInterval(() => {
             if (document.hidden) return;
-            slides[currentIdx].classList.remove('active');
-            currentIdx = (currentIdx + 1) % slides.length;
-            slides[currentIdx].classList.add('active');
+            const nextIdx = (currentIdx + 1) % images.length;
+            const nextUrl = images[nextIdx];
+            const currentImg = slideshow.querySelector('img.slide.active');
+
+            const preloader = new Image();
+            preloader.onload = () => {
+                const nextImg = document.createElement('img');
+                nextImg.src = nextUrl;
+                nextImg.alt = 'Captura de ' + title;
+                nextImg.className = 'slide';
+                slideshow.insertBefore(nextImg, slideshow.querySelector('.photo-count-badge') || null);
+                void nextImg.offsetWidth;
+                nextImg.classList.add('active');
+
+                if (currentImg) {
+                    currentImg.classList.remove('active');
+                    setTimeout(() => {
+                        if (currentImg.parentNode === slideshow) currentImg.remove();
+                    }, 900);
+                }
+                currentIdx = nextIdx;
+            };
+            preloader.src = nextUrl;
         }, 4500);
     });
 
